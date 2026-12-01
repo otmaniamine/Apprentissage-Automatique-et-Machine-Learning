@@ -1,0 +1,266 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage{lmodern}
+\usepackage[margin=2cm]{geometry}
+\usepackage{graphicx}
+\usepackage{subcaption}
+\usepackage{amsmath}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage[hidelinks]{hyperref}
+\usepackage{microtype}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+\captionsetup{font=small}
+\setlength{\tabcolsep}{8pt}
+\lstset{
+  language=Python,
+  basicstyle=\ttfamily\footnotesize,
+  keywordstyle=\color{blue},
+  commentstyle=\color{gray},
+  stringstyle=\color{red!70!black},
+  frame=single,
+  backgroundcolor=\color{gray!5},
+  breaklines=true,
+  showstringspaces=false,
+  columns=fullflexible
+}
+
+\begin{document}
+
+% Page 1
+\hypersetup{pageanchor=false}
+\begin{titlepage}
+  \centering
+  {\large \textsc{Université Paris-Saclay}\par}
+  \vspace{0.2cm}
+  {\large \textsc{INSTN}\par}
+  \vspace{0.2cm}
+  {\large Master SETI\par}
+
+  \vspace{1.2cm}
+  \includegraphics[width=0.4\textwidth]{couverture.png}\par
+
+  \vspace{1.5cm}
+  \rule{\linewidth}{0.5mm}\par
+  \vspace{0.5cm}
+  {\Huge \textbf{Compte rendu TP 3}\par}
+  \vspace{0.4cm}
+  {\Large SVM et reconnaissance de chiffres manuscrits\par}
+  \vspace{0.5cm}
+  \rule{\linewidth}{0.5mm}\par
+
+  \vspace{1.5cm}
+  \begin{minipage}[t]{0.45\textwidth}
+    \raggedright
+    \textbf{Réalisé par}\\[0.2cm]
+    Idir Mohamed Akli\\
+    Otmani Amine
+  \end{minipage}
+  \hspace{0.5cm}
+  \begin{minipage}[t]{0.45\textwidth}
+    \raggedleft
+    \textbf{Encadrants}\\[0.2cm]
+    Stéphane GAZUT\\
+    Hanane SLIMANI
+  \end{minipage}
+
+  \vfill
+  {\large Année universitaire 2026-2027\par}
+\end{titlepage}
+\hypersetup{pageanchor=true}
+
+% Page 2
+\section{SVM linéaire}
+
+Dans ce TP, on utilise les SVM pour séparer des classes. On commence par deux nuages éloignés, puis une séparation courbe, et enfin des images de chiffres. On reprend les fonctions du sujet dans le notebook \texttt{TP3\_SVM.ipynb}.
+
+\subsection{Données et modèle}
+
+La fonction \texttt{genere\_ex\_1} crée 100 points de classe $+1$ autour de $(0\,;\,3)$ et 50 points de classe $-1$ autour de $(3\,;\,0)$. Les diagonales des matrices de covariance valent respectivement 0,15 et 0,20. Ce sont des variances dans le code fourni. On fixe la graine à 42 pour retrouver le même tirage.
+
+\begin{lstlisting}
+classifier1 = SVC(kernel="linear", probability=True,
+                  random_state=42)
+classifier1.fit(X1, Y1)
+\end{lstlisting}
+
+La séparatrice est la droite $w^Tx+b=0$. Les deux marges sont les niveaux $-1$ et $+1$. On récupère $w$ avec \texttt{coef\_} et $b$ avec \texttt{intercept\_}.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.82\textwidth]{images/lineaire.png}
+  \caption{Séparatrice en trait plein, marges en pointillés et vecteurs supports entourés.}
+\end{figure}
+
+On obtient environ $w=(-0{,}6147\,;\,0{,}4734)$ et $b=0{,}1702$. Trois vecteurs supports fixent la séparation, deux dans la classe $-1$ et un dans la classe $+1$. La largeur entre les marges vaut $2/\lVert w\rVert\simeq2{,}58$.
+
+\textbf{Ce qu'on remarque.} Les deux groupes sont bien éloignés, donc une droite suffit. Le modèle classe correctement les 150 points d'apprentissage et les 1\,500 nouveaux points générés avec la graine 43. Ce résultat correspond à un cas volontairement simple.
+
+Le notebook affiche aussi le fond de probabilités avec la fonction \texttt{plot\_SVM\_probas}. Elle reprend le fichier fourni, avec une adaptation de l'affichage pour Jupyter.
+
+\clearpage
+
+% Page 3
+\section{Séparation non linéaire}
+
+La fonction \texttt{genere\_ex\_2} crée 300 points gaussiens centrés en zéro, avec une covariance $0{,}25I$. Elle attribue les classes selon la courbe $y=x(x-1)(x+1)$, puis décale les points de $\delta=0{,}2$ vers le haut ou vers le bas.
+
+\subsection{Recherche des paramètres}
+
+On teste un noyau polynomial avec \texttt{GridSearchCV}, sur cinq plis stratifiés de l'apprentissage. On garde \texttt{coef0=1}, comme demandé, et \texttt{gamma='scale'}. On essaie
+\[
+  C\in\{0{,}1\,;\,1\,;\,10\,;\,100\},
+  \qquad d\in\{1\,;\,2\,;\,3\,;\,4\,;\,5\}.
+\]
+Le paramètre $C$ règle la pénalisation des écarts à la marge. Un grand $C$ pousse davantage le modèle à respecter les contraintes sur l'apprentissage.
+
+La recherche retient \textbf{$C=0{,}1$ et le degré 5}, avec \textbf{99,67\,\%} de bonnes réponses en moyenne en validation. Le modèle est ensuite ajusté sur les 300 points.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.64\textwidth]{images/nonlineaire_poly.png}
+  \caption{Noyau polynomial retenu. La ligne noire est la frontière, les pointillés sont les niveaux $-1$ et $+1$.}
+\end{figure}
+
+\begin{table}[H]
+  \centering
+  \begin{tabular}{lcc}
+    \toprule
+    Modèle & Apprentissage & Test, 1\,000 nouveaux points \\
+    \midrule
+    Linéaire & 97,67\,\% & 96,70\,\% \\
+    Polynomial & 100,00\,\% & 98,60\,\% \\
+    \bottomrule
+  \end{tabular}
+  \caption{Comparaison sur le même test, généré avec la graine 43.}
+\end{table}
+
+\textbf{Interprétation.} La droite fonctionne déjà assez bien, car beaucoup de points sont concentrés au centre. Elle suit moins bien les changements de direction vers les extrémités. Le polynomial peut courber sa frontière et gagne 1,9 point de pourcentage sur le test. Il reste 14 erreurs sur les nouveaux points, malgré un apprentissage sans erreur.
+
+Le degré retenu n'est pas forcément celui de la courbe de génération. On choisit ici un classifieur sur un échantillon fini. Les marges sont courbes et leur distance dans ce dessin n'est pas une largeur constante comme dans le cas linéaire.
+
+\clearpage
+
+% Page 4
+\section{Chiffres manuscrits et choix du noyau}
+
+\subsection{Préparer les images}
+
+On reprend l'exemple scikit-learn indiqué dans le sujet. Il utilise \texttt{load\_digits}, avec 1\,797 images de \textbf{8 $\times$ 8 pixels}. Chaque image devient une ligne de 64 valeurs. On garde les niveaux de gris bruts, entre 0 et 16.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.94\textwidth]{images/exemples_digits.png}
+  \caption{Quelques images du jeu \texttt{digits}.}
+\end{figure}
+
+On respecte le découpage de l'énoncé, avec la première moitié en apprentissage et la deuxième en test.
+\begin{lstlisting}
+data = digits.images.reshape((n_samples, -1))
+X_train, X_test, y_train, y_test = train_test_split(
+    data, digits.target, test_size=0.5, shuffle=False
+)
+\end{lstlisting}
+
+On obtient \textbf{898 images d'apprentissage et 899 images de test}. Le jeu de test est gardé à part pendant la recherche des paramètres.
+
+\subsection{Comparer RBF, polynomial et sigmoïde}
+
+On utilise encore cinq plis stratifiés, uniquement sur les 898 images d'apprentissage. Pour chaque noyau, on teste $C\in\{0{,}1\,;\,1\,;\,10\,;\,100\}$. On fixe $\gamma=0{,}001$, comme dans l'exemple de départ.
+
+Pour le polynomial, on essaie les degrés 2, 3 et 4 avec \texttt{coef0=1}. Pour la sigmoïde, on garde aussi \texttt{coef0=1}. Au total, on compare 20 combinaisons.
+
+\begin{table}[H]
+  \centering
+  \begin{tabular}{lccc}
+    \toprule
+    Noyau & Meilleur $C$ & Degré & Validation moyenne \\
+    \midrule
+    RBF & 1 & -- & 98,89\,\% \\
+    Polynomial & 1 & 2 & 98,89\,\% \\
+    Sigmoïde & 10 & -- & 66,48\,\% \\
+    \bottomrule
+  \end{tabular}
+  \caption{Meilleur réglage essayé pour chaque noyau. Scores arrondis à deux décimales.}
+\end{table}
+
+\textbf{Ce qu'on remarque.} Le RBF et le polynomial donnent des scores très proches, identiques après arrondi. La recherche renvoie le RBF avec $C=1$, mais ces résultats ne montrent pas un avantage net sur le polynomial.
+
+La sigmoïde est nettement moins bonne avec nos paramètres. Cela concerne cette grille de recherche, notamment le choix de $\gamma$ et de \texttt{coef0}. On ne peut pas en déduire qu'elle serait toujours moins performante.
+
+\clearpage
+
+% Page 5
+\section{Résultats sur les chiffres de test}
+
+Le modèle RBF retenu est réentraîné automatiquement par \texttt{GridSearchCV} sur les 898 images d'apprentissage. Sur le test, il reconnaît correctement \textbf{871 images sur 899}, soit \textbf{96,89\,\%}. Il reste donc \textbf{28 erreurs}.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.65\textwidth]{images/confusion_digits.png}
+  \caption{Matrice de confusion. Les lignes sont les vrais chiffres et les colonnes les prédictions.}
+\end{figure}
+
+La diagonale contient la plupart des images. Le chiffre 3 est le plus difficile ici, avec 79 bonnes réponses sur 91, soit un rappel de 86,8\,\%. Il est confondu avec le 8, le 7 et le 5.
+
+\begin{table}[H]
+  \centering
+  \begin{tabular}{lcc}
+    \toprule
+    Vrai chiffre $\rightarrow$ prédit & Nombre d'erreurs & Part des 28 erreurs \\
+    \midrule
+    $3\rightarrow8$ & 5 & 17,9\,\% \\
+    $3\rightarrow7$ & 4 & 14,3\,\% \\
+    $4\rightarrow9$ & 4 & 14,3\,\% \\
+    $3\rightarrow5$ & 3 & 10,7\,\% \\
+    $5\rightarrow9$ & 2 & 7,1\,\% \\
+    \bottomrule
+  \end{tabular}
+  \caption{Confusions les plus fréquentes dans ce test.}
+\end{table}
+
+Les 88 images de chiffre 8 sont toutes reconnues. Pourtant, d'autres chiffres sont prédits à tort comme des 8, donc cela ne veut pas dire que chaque prédiction <<~8~>> est correcte. Le rappel de cette classe est de 100\,\%, mais sa précision est d'environ 93,6\,\%.
+
+L'écart entre la validation (98,89\,\%) et le test (96,89\,\%) montre aussi qu'un score de validation ne garantit pas le même résultat sur un autre ensemble.
+
+\clearpage
+
+% Page 6
+\section{Regarder les erreurs}
+
+On affiche les huit premières images mal classées. Les indices sont ceux du jeu de test. Pour retrouver une image dans la base complète, on ajoute 898, le nombre d'images d'apprentissage. Par exemple, l'indice test 32 correspond à l'image 930 de la base.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.94\textwidth]{images/erreurs_digits.png}
+  \caption{Exemples mal reconnus, avec la vraie classe et la prédiction.}
+\end{figure}
+
+\textbf{Interprétation.} Les deux premiers 5 ont un tracé qui peut rappeler un 9, surtout dans leur partie supérieure. Le 4 mal reconnu comme un 9 a aussi une boucle assez fermée. On retrouve donc des ressemblances de forme entre certaines classes.
+
+Sur les images de chiffre 1, l'épaisseur et l'inclinaison varient beaucoup. Avec seulement 8 $\times$ 8 pixels, quelques pixels suffisent à modifier fortement la forme. Ces images aident à comprendre les erreurs, même si elles ne donnent pas à elles seules l'explication exacte de chaque prédiction.
+
+\section{Bilan}
+
+Une droite suffit pour le premier problème, avec des nuages bien séparés. Pour le deuxième, le noyau polynomial améliore le résultat sur des points nouveaux. Pour les chiffres, la recherche choisit un RBF avec $C=1$ et le score de test atteint 96,89\,\%.
+
+On a surtout vu l'intérêt de séparer le choix du modèle et son évaluation. Les images mal classées complètent le taux de réussite, car elles montrent les formes sur lesquelles le modèle se trompe.
+
+\vspace{0.4cm}
+{\small
+\textbf{Sources utilisées}\par
+Énoncé \texttt{SETI\_2026-2027\_TP\_SVM.pdf}, fonctions de génération et fichier \texttt{plot\_probas.py} fournis avec le TP.\par
+Exemple scikit-learn, \emph{Recognizing hand-written digits}.\par
+\href{https://scikit-learn.org/stable/auto_examples/classification/plot_digits_classification.html}{Lien vers le code et la documentation de l'exemple scikit-learn.}
+}
+
+\end{document}
+
+
+
