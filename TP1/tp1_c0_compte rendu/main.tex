@@ -1,0 +1,341 @@
+\documentclass[11pt,a4paper]{article}
+
+% ---------- Packages ----------
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage{lmodern}
+\usepackage[margin=2cm]{geometry}
+\usepackage{enumitem}
+\setlist{nosep}
+\usepackage{graphicx}
+\usepackage{subcaption}
+\usepackage{amsmath}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage{hyperref}
+
+% ---------- Style du code Python ----------
+\lstset{
+  language=Python,
+  basicstyle=\ttfamily\footnotesize,
+  keywordstyle=\color{blue}\bfseries,
+  commentstyle=\color{gray}\itshape,
+  stringstyle=\color{red!70!black},
+  numbers=left,
+  numberstyle=\tiny\color{gray},
+  frame=single,
+  backgroundcolor=\color{gray!5},
+  breaklines=true,
+  showstringspaces=false,
+  columns=fullflexible
+}
+
+\begin{document}
+
+% ---------- Page de garde ----------
+\begin{titlepage}
+  \centering
+
+  {\large \textsc{Université Paris-Saclay}\par}
+  \vspace{0.2cm}
+  {\large \textsc{INSTN}\par}
+  \vspace{0.2cm}
+  {\large Master SETI\par}
+
+
+
+  \vspace{1.2cm}
+\includegraphics[width=0.4\textwidth]{couverture.png}\par
+  
+  \vspace{1.5cm}
+  \rule{\linewidth}{0.5mm}\par
+  \vspace{0.5cm}
+  {\Huge \textbf{Compte rendu TP 1 : K-means}\par}
+  \vspace{0.4cm}
+  {\Large Clustering et segmentation d'image\par}
+  \vspace{0.5cm}
+  \rule{\linewidth}{0.5mm}\par
+
+  
+
+  \vspace{1.5cm}
+  \begin{minipage}[t]{0.45\textwidth}
+    \raggedright
+    \textbf{Réalisé par :}\\[0.2cm]
+    Idir Mohamed Akli\\
+    Otmani Amine
+  \end{minipage}
+  \hspace{0.5cm}
+  \begin{minipage}[t]{0.45\textwidth}
+    \raggedleft
+    \textbf{Encadrants :}\\[0.2cm]
+    Stéphane GAZUT\\
+    Hanane SLIMANI
+  \end{minipage}
+
+  \vfill
+  {\large Année universitaire 2026-2027\par}
+\end{titlepage}
+
+
+% =====================================================
+\section{Introduction}
+
+Dans ce TP, on a codé nous-mêmes l'algorithme des \textbf{k-means} en Python, sans utiliser de fonction toute faite. Ensuite on l'a testé sur trois cas :
+\begin{itemize}
+  \item des points en 2D avec 2 groupes ;
+  \item des points en 2D avec 6 groupes (fichier fourni) ;
+  \item une image, pour la segmenter selon les couleurs.
+\end{itemize}
+
+Le k-means sert à faire des groupes (des «~clusters~») : on lui donne des points et un nombre $K$, et il regroupe tout seul les points qui sont proches. C'est de l'apprentissage \textbf{non supervisé}, car on ne lui dit pas à l'avance à quel groupe appartient chaque point.
+
+On a travaillé sur Google Colab avec \texttt{numpy}, \texttt{matplotlib}, \texttt{scipy} (pour les distances) et \texttt{skimage} (pour les images).
+
+% =====================================================
+\section{Les fonctions utilisées}
+
+\paragraph{Générer les données.} Pour tester notre algorithme, on a besoin de points dont on connaît déjà les groupes. On crée donc des «~nuages~» de points avec \texttt{np.random.normal(centre, écart-type, n)}, qui tire $n$ points au hasard autour d'un centre. Plus l'écart-type est petit, plus le nuage est serré.
+
+\paragraph{Calculer les distances.} Pour savoir à quel centre appartient un point, il faut connaître sa distance à chaque centre. On met tout dans une matrice $D$ : une ligne par point et une colonne par centre. On utilise la distance euclidienne :
+\[
+d(x, c) = \sqrt{\sum_{j} (x_j - c_j)^2}
+\]
+Cette formule marche pour n'importe quelle dimension : 2 pour nos points $(x_1, x_2)$ et 3 pour les couleurs $(R, G, B)$. On a utilisé la fonction \texttt{cdist} de \texttt{scipy} qui fait ce calcul.
+
+\paragraph{Afficher les résultats.} On a fait une fonction qui dessine chaque cluster d'une couleur différente, avec les centres en carrés noirs. On peut l'appeler à chaque tour de boucle pour voir l'algorithme avancer.
+
+% =====================================================
+\section{Notre fonction k-means}
+
+La fonction \texttt{kmeans\_seti(X, K)} prend les points $X$ et le nombre de groupes $K$. Elle fait les 5 étapes demandées dans le sujet :
+
+\begin{enumerate}
+  \item \textbf{Initialisation} : on prend $K$ points au hasard dans les données, ce sont les centres de départ (\texttt{Pc}).
+  \item \textbf{Distances} : on calcule la matrice $D$ entre tous les points et tous les centres.
+  \item \textbf{Affectation} : chaque point va dans le groupe du centre le plus proche. Pour ça on regarde, pour chaque ligne de $D$, où se trouve le minimum. On garde un tableau de \texttt{True}/\texttt{False} (\texttt{Index}) et les points de chaque groupe (\texttt{C}).
+  \item \textbf{Mise à jour} : le nouveau centre de chaque groupe (\texttt{Pm}) est la moyenne de ses points.
+  \item \textbf{Arrêt} : si les centres n'ont presque pas bougé ($|P_m - P_c| \leq$ seuil), on s'arrête. Sinon on recommence à l'étape 2 avec les nouveaux centres.
+\end{enumerate}
+
+\noindent\begin{minipage}{\linewidth}
+\begin{lstlisting}
+def kmeans_seti(X, K, seuil=0.0001):
+    Pc = X[np.random.choice(len(X), K, replace=False)]    # 1. initialisation
+    fini = False
+    while fini == False:
+        D = cdist(X, Pc, 'euclidean')                      # 2. distances
+        Dmin = np.amin(D, axis=1)                          # 3. affectation
+        Index = [D[:, k] == Dmin for k in range(K)]
+        C = [X[Index[k]] for k in range(K)]
+        Pm = np.array([np.mean(C[k], axis=0) for k in range(K)])  # 4. mise a jour
+        if np.max(np.abs(Pm - Pc)) <= seuil:               # 5. arret
+            fini = True
+        Pc = Pm
+    return C, Index, Pc
+\end{lstlisting}
+\end{minipage}
+
+La fonction renvoie les groupes \texttt{C}, les indices \texttt{Index} et les centres \texttt{Pc}.
+
+% =====================================================
+\section{Cas à 2 clusters}
+
+On a créé deux nuages de 150 points chacun (écart-type 0{,}15), le premier autour de $(1 \,;\, 1{,}75)$ et le deuxième autour de $(1{,}8 \,;\, 1)$. Puis on a lancé notre k-means avec $K = 2$.
+
+\begin{figure}[H]
+  \centering
+  \begin{subfigure}{0.40\textwidth}
+    \includegraphics[width=\textwidth]{images/donnees_2.png}
+    \caption{Les données de départ}
+  \end{subfigure}
+  \hspace{0.5cm}
+  \begin{subfigure}{0.40\textwidth}
+    \includegraphics[width=\textwidth]{images/k2_iter1.png}
+    \caption{Itération 1}
+  \end{subfigure}
+
+  \vspace{0.2cm}
+  \begin{subfigure}{0.40\textwidth}
+    \includegraphics[width=\textwidth]{images/k2_iter2.png}
+    \caption{Itération 2}
+  \end{subfigure}
+  \hspace{0.5cm}
+  \begin{subfigure}{0.40\textwidth}
+    \includegraphics[width=\textwidth]{images/k2_iter4.png}
+    \caption{Itération 4 (fin)}
+  \end{subfigure}
+  \caption{K-means avec $K = 2$ (les carrés noirs sont les centres).}
+\end{figure}
+
+\begin{table}[H]
+  \centering
+  \begin{tabular}{ccc}
+    \toprule
+    Vrai centre & Centre trouvé & Nombre de points \\
+    \midrule
+    $(1{,}8 \,;\, 1)$    & $(1{,}78 \,;\, 0{,}98)$ & 150 \\
+    $(1 \,;\, 1{,}75)$   & $(1{,}02 \,;\, 1{,}74)$ & 150 \\
+    \bottomrule
+  \end{tabular}
+  \caption{Centres trouvés par notre algorithme ($K = 2$).}
+\end{table}
+
+\paragraph{Ce qu'on remarque.} Au début, les centres sont pris au hasard, donc le découpage est faux (à l'itération 1, il y a du rouge et du vert dans le même nuage). Ensuite les centres se déplacent vers le milieu des nuages et ça se corrige. L'algorithme s'arrête après \textbf{4 itérations}. Les centres trouvés sont presque les mêmes que les vrais centres, et on a bien 150 points dans chaque groupe, donc notre k-means marche.
+
+% =====================================================
+\section{Cas à 6 clusters}
+
+Ici on a utilisé le fichier \texttt{kmeans\_6\_classes.csv} donné avec le sujet. Il contient 644 points en 2D. Attention, les colonnes sont séparées par des «~;~» et la première ligne est un titre, donc on la saute :
+
+\begin{lstlisting}
+X6 = np.loadtxt("kmeans_6_classes.csv", delimiter=";", skiprows=1)
+C, Index, Pc = kmeans_seti(X6, 6)
+\end{lstlisting}
+
+\begin{figure}[H]
+  \centering
+  \begin{subfigure}{0.48\textwidth}
+    \includegraphics[width=\textwidth]{images/donnees_6.png}
+    \caption{Les données de départ}
+  \end{subfigure}
+  \hfill
+  \begin{subfigure}{0.48\textwidth}
+    \includegraphics[width=\textwidth]{images/k6_iter6.png}
+    \caption{Résultat final (itération 6)}
+  \end{subfigure}
+  \caption{K-means avec $K = 6$ : avant et après.}
+\end{figure}
+
+\begin{table}[H]
+  \centering
+  \begin{tabular}{cccccccc}
+    \toprule
+    Groupe & 1 & 2 & 3 & 4 & 5 & 6 & Total \\
+    \midrule
+    Nombre de points & 78 & 118 & 100 & 118 & 104 & 126 & 644 \\
+    \bottomrule
+  \end{tabular}
+  \caption{Nombre de points dans chaque groupe à la fin ($K = 6$).}
+\end{table}
+
+\newpage
+\subsection*{Évolution détaillée, itération par itération}
+
+Pour bien voir comment l'algorithme avance, on a affiché le résultat à chaque tour de boucle (option \texttt{afficher=True}).
+
+\begin{figure}[H]
+  \centering
+  \begin{subfigure}{0.42\textwidth}
+    \includegraphics[width=\textwidth]{images/k6_iter1.png}
+    \caption{Itération 1}
+  \end{subfigure}
+  \hspace{0.3cm}
+  \begin{subfigure}{0.42\textwidth}
+    \includegraphics[width=\textwidth]{images/k6_iter2.png}
+    \caption{Itération 2}
+  \end{subfigure}
+
+  \vspace{0.2cm}
+  \begin{subfigure}{0.42\textwidth}
+    \includegraphics[width=\textwidth]{images/k6_iter3.png}
+    \caption{Itération 3}
+  \end{subfigure}
+  \hspace{0.3cm}
+  \begin{subfigure}{0.42\textwidth}
+    \includegraphics[width=\textwidth]{images/k6_iter4.png}
+    \caption{Itération 4}
+  \end{subfigure}
+
+  \vspace{0.2cm}
+  \begin{subfigure}{0.42\textwidth}
+    \includegraphics[width=\textwidth]{images/k6_iter5.png}
+    \caption{Itération 5}
+  \end{subfigure}
+  \hspace{0.3cm}
+  \begin{subfigure}{0.42\textwidth}
+    \includegraphics[width=\textwidth]{images/k6_iter6.png}
+    \caption{Itération 6 (fin)}
+  \end{subfigure}
+  \caption{Les 6 itérations du k-means avec $K = 6$.}
+\end{figure}
+
+\paragraph{Ce qu'on remarque.}
+\begin{itemize}
+  \item \textbf{Itération 1} : les centres sont tirés au hasard. En haut à droite, deux centres (vert et jaune) sont dans le même groupe, alors que les deux groupes du bas à droite n'ont qu'un seul centre à eux deux.
+  \item \textbf{Itérations 2 et 3} : le centre jaune descend petit à petit vers le groupe du milieu à droite, qui n'avait pas de centre à lui. En même temps, le centre bleu se recentre sur le groupe du bas.
+  \item \textbf{Itérations 4 et 5} : chaque groupe a maintenant son centre, il ne reste que quelques points au bord qui changent de couleur.
+  \item \textbf{Itération 6} : les centres ne bougent presque plus, donc l'algorithme s'arrête. Les 6 groupes sont bien retrouvés.
+\end{itemize}
+
+% =====================================================
+\section{Segmentation d'une image}
+
+\paragraph{L'idée.} Une image est un tableau $M \times N \times 3$ : chaque pixel a 3 valeurs (Rouge, Vert, Bleu) entre 0 et 255. On transforme ce tableau en une matrice avec une ligne par pixel et 3 colonnes. Chaque pixel devient alors un point en 3D, et on peut lancer notre k-means dessus. À la fin, on remplace chaque pixel par la couleur de son centre (la couleur moyenne de son groupe). L'image n'a donc plus que $K$ couleurs.
+
+On a pris l'image \texttt{fruits.jpg}, qui fait $279 \times 370$ pixels, donc 103\,230 points à classer.
+
+\begin{lstlisting}
+def kmeans_image(path_image, K):
+    img = io.imread(path_image)
+    Mat = img.reshape(-1, 3).astype(float)            # image -> matrice pixels x 3
+    C, Index, Pc = kmeans_seti(Mat, K)
+    for k in range(K):
+        Mat[Index[k]] = Pc[k]                         # couleur du centre
+    return Mat.reshape(img.shape).astype(np.uint8)    # matrice -> image
+\end{lstlisting}
+
+\begin{figure}[H]
+  \centering
+  \begin{subfigure}{0.32\textwidth}
+    \includegraphics[width=\textwidth]{images/fruits_original.png}
+    \caption{Image de départ}
+  \end{subfigure}
+  \begin{subfigure}{0.32\textwidth}
+    \includegraphics[width=\textwidth]{images/fruits_K2.png}
+    \caption{$K = 2$}
+  \end{subfigure}
+  \begin{subfigure}{0.32\textwidth}
+    \includegraphics[width=\textwidth]{images/fruits_K4.png}
+    \caption{$K = 4$}
+  \end{subfigure}
+
+  \vspace{0.3cm}
+  \begin{subfigure}{0.32\textwidth}
+    \includegraphics[width=\textwidth]{images/fruits_K8.png}
+    \caption{$K = 8$}
+  \end{subfigure}
+  \begin{subfigure}{0.32\textwidth}
+    \includegraphics[width=\textwidth]{images/fruits_K16.png}
+    \caption{$K = 16$}
+  \end{subfigure}
+  \caption{Segmentation de \texttt{fruits.jpg} pour différentes valeurs de $K$.}
+\end{figure}
+
+\paragraph{Ce qu'on remarque.}
+\begin{itemize}
+  \item Avec $K = 2$, il n'y a que 2 couleurs : le fond blanc et un marron pour tous les fruits. Ce marron, c'est la moyenne de toutes les couleurs des fruits mélangées.
+  \item Avec $K = 4$, on commence à voir les zones vertes, rouges et jaunes.
+  \item Avec $K = 8$ et $K = 16$, on reconnaît bien les fruits, et l'image ressemble de plus en plus à l'originale.
+  \item Par contre, plus $K$ est grand, plus c'est long : 12 itérations pour $K = 2$, mais 122 pour $K = 16$.
+\end{itemize}
+
+% =====================================================
+\section{Remarque sur la condition d'arrêt}
+
+Dans notre code, on s'arrête lorsque le plus grand changement de coordonnée d'un centre devient inférieur à un seuil. Ce critère est valable, mais le choix d'epsilon dépend de l'échelle des données. Par exemple, un seuil de 0{,}05 peut être faible pour des coordonnées autour de 100, mais important si les points sont regroupés dans une toute petite zone.
+
+Une autre possibilité est de comparer les classes obtenues entre deux itérations. Si aucun point ne change de classe, les groupes restent les mêmes et leurs moyennes aussi. On peut alors arrêter l'algorithme, car l'affectation est stabilisée.
+
+Ce deuxième critère évite de choisir un seuil de déplacement. Un faible écart-type peut rendre le choix d'un seuil absolu délicat, mais cela ne rend pas le premier critère faux. Les deux conditions sont donc possibles, avec une tolérance à adapter aux données pour la première.
+
+\section{Conclusion}
+
+Ce TP nous a permis de bien comprendre comment marche le k-means, en le codant étape par étape. Sur les points en 2D, notre algorithme retrouve bien les groupes, avec 2 comme avec 6 clusters, en quelques itérations seulement. Comme notre distance marche en n'importe quelle dimension, on a pu réutiliser la même fonction pour l'image, en 3D (R, G, B). Là, $K$ correspond au nombre de couleurs qu'on garde dans l'image.
+
+On a aussi vu deux limites : le résultat dépend des centres de départ, qui sont tirés au hasard, et c'est à nous de choisir la bonne valeur de $K$.
+
+\end{document}
